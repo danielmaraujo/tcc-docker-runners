@@ -1,0 +1,40 @@
+services:
+  gitlab-runner:
+    image: gitlab/gitlab-runner:latest
+    container_name: gitlab-runner
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - gitlab-runner-config:/etc/gitlab-runner
+    privileged: true
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+
+  stats-monitor:
+    image: docker:24-cli
+    container_name: gitlab-stats-monitor
+    privileged: true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./monitor-logs:/monitor-logs
+    entrypoint: >
+      sh -c "
+        mkdir -p /monitor-logs;
+        echo 'timestamp,container,cpu,memory' > /monitor-logs/docker-stats.csv;
+        while true; do
+          docker stats --no-stream --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}}' | while read line; do
+            echo \"$$(date +'%Y-%m-%dT%H:%M:%S'),$$line\" >> /monitor-logs/docker-stats.csv;
+          done;
+          sleep 5;
+        done
+      "
+    restart: unless-stopped
+
+volumes:
+  gitlab-runner-config:
